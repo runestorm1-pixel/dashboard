@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>실시간 순위판</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: sans-serif; background: #f5f5f5; }
+.wrap { max-width: 600px; margin: 0 auto; padding: 20px 16px; }
+.header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+h1 { font-size: 20px; font-weight: 700; color: #111; }
+.sub { font-size: 12px; color: #999; margin-top: 2px; }
+.btn-row { display: flex; gap: 8px; }
+button { padding: 8px 14px; font-size: 13px; border-radius: 8px; cursor: pointer; border: 1px solid #ddd; background: #fff; font-weight: 600; color: #333; }
+.btn-clear { border-color: #E24B4A; background: #FCEBEB; color: #A32D2D; }
+.info-bar { background: #fff; border: 1px solid #eee; border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; font-size: 13px; color: #666; display: flex; justify-content: space-between; align-items: center; }
+.top3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-bottom: 12px; }
+.medal-card { background: #fff; border-radius: 12px; padding: 14px 10px; text-align: center; border: 2px solid #eee; }
+.medal { font-size: 28px; }
+.m-name { font-size: 14px; font-weight: 700; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-cls { font-size: 11px; color: #888; margin: 2px 0 4px; }
+.m-score { font-size: 22px; font-weight: 800; }
+.list { background: #fff; border: 1px solid #eee; border-radius: 12px; overflow: hidden; }
+.list-row { display: flex; align-items: center; padding: 12px 16px; border-bottom: 1px solid #f0f0f0; }
+.list-row:last-child { border-bottom: none; }
+.rank { font-size: 15px; font-weight: 700; color: #aaa; min-width: 30px; }
+.pinfo { flex: 1; }
+.pname { font-size: 14px; font-weight: 700; color: #111; }
+.pcls { font-size: 12px; color: #888; }
+.pscore { font-size: 16px; font-weight: 800; color: #111; }
+.empty { text-align: center; padding: 48px; color: #bbb; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #1D9E75; display: inline-block; margin-right: 6px; animation: pulse 1.5s ease infinite; }
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.4;transform:scale(0.8)} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <div>
+      <h1>🏆 실시간 점수 순위</h1>
+      <div class="sub" id="upd">대기 중...</div>
+    </div>
+    <div class="btn-row">
+      <button onclick="load()">새로고침</button>
+      <button class="btn-clear" onclick="clearAll()">초기화</button>
+    </div>
+  </div>
+  <div class="info-bar">
+    <span>총 참여자 <strong id="total">0</strong>명</span>
+    <span><span class="dot"></span>5초마다 자동 갱신</span>
+  </div>
+  <div id="content"></div>
+</div>
+<script>
+var FB = "https://school-quiz-acce1-default-rtdb.firebaseio.com";
+var MEDALS = ["🥇","🥈","🥉"];
+var COLORS = ["#BA7517","#888780","#C0A060"];
+
+function load() {
+  var xhr = new XMLHttpRequest();
+  xhr.open("GET", FB + "/scores.json");
+  xhr.onreadystatechange = function() {
+    if (xhr.readyState === 4 && xhr.status === 200) {
+      var data = JSON.parse(xhr.responseText);
+      var list = [];
+      if (data) {
+        var keys = Object.keys(data);
+        for (var i = 0; i < keys.length; i++) {
+          list.push(data[keys[i]]);
+        }
+      }
+      list.sort(function(a,b) { return b.score - a.score; });
+      document.getElementById("total").textContent = list.length;
+      document.getElementById("upd").textContent = "마지막 갱신: " + new Date().toLocaleTimeString();
+      renderList(list);
+    }
+  };
+  xhr.send();
+}
+
+function clearAll() {
+  if (!confirm("전체 점수를 초기화할까요?")) return;
+  var xhr = new XMLHttpRequest();
+  xhr.open("DELETE", FB + "/scores.json");
+  xhr.onreadystatechange = function() {
+    if (xhr.readyState === 4) {
+      document.getElementById("total").textContent = 0;
+      renderList([]);
+    }
+  };
+  xhr.send();
+}
+
+function renderList(list) {
+  var el = document.getElementById("content");
+  if (!list || list.length === 0) {
+    el.innerHTML = "<div class='empty'><div style='font-size:40px;margin-bottom:8px'>📋</div><div>아직 참여자가 없어요.<br>퀴즈를 시작해보세요!</div></div>";
+    return;
+  }
+  var top3 = list.slice(0,3);
+  var rest = list.slice(3);
+  var html = "<div class='top3'>";
+  for (var i = 0; i < top3.length; i++) {
+    html += "<div class='medal-card' style='border-color:" + COLORS[i] + "'>" +
+      "<div class='medal'>" + MEDALS[i] + "</div>" +
+      "<div class='m-name' id='mn" + i + "'></div>" +
+      "<div class='m-cls' id='mc" + i + "'></div>" +
+      "<div class='m-score' style='color:" + COLORS[i] + "'>" + top3[i].score + "점</div>" +
+      "</div>";
+  }
+  html += "</div>";
+  if (rest.length > 0) {
+    html += "<div class='list'>";
+    for (var i = 0; i < rest.length; i++) {
+      html += "<div class='list-row'>" +
+        "<div class='rank'>" + (i+4) + "</div>" +
+        "<div class='pinfo'><div class='pname' id='rn" + i + "'></div><div class='pcls' id='rc" + i + "'></div></div>" +
+        "<div class='pscore'>" + rest[i].score + "점</div>" +
+        "</div>";
+    }
+    html += "</div>";
+  }
+  el.innerHTML = html;
+  for (var i = 0; i < top3.length; i++) {
+    var mn = document.getElementById("mn" + i);
+    var mc = document.getElementById("mc" + i);
+    if (mn) mn.textContent = top3[i].name;
+    if (mc) mc.textContent = top3[i].cls;
+  }
+  for (var i = 0; i < rest.length; i++) {
+    var rn = document.getElementById("rn" + i);
+    var rc = document.getElementById("rc" + i);
+    if (rn) rn.textContent = rest[i].name;
+    if (rc) rc.textContent = rest[i].cls;
+  }
+}
+
+load();
+setInterval(load, 5000);
+</script>
+</body>
+</html>
